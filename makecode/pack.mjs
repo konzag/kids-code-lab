@@ -24,6 +24,12 @@ mkdirSync(top, { recursive: true });
 cpSync(site, www, { recursive: true });
 for (const f of readdirSync(www, { recursive: true })) if (/\.(br|gz)$/.test(String(f))) rmSync(join(www, String(f)));
 
+// AUTO-RELEASE (P5 2026-11-30): /kids-code-lab/version.json, what the gate and the prod smoke read (the lab has no
+// server of its own). The commit is the built one: KCL_COMMIT from CI, else this checkout's HEAD.
+const commit = (process.env.KCL_COMMIT || execFileSync("git", ["rev-parse", "HEAD"], { cwd: import.meta.dirname, encoding: "utf8" })).trim();
+if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`pack: bad commit "${commit}"`);
+writeFileSync(join(www, "version.json"), JSON.stringify({ version, commit }) + "\n");
+
 // precompression for a file server with "precompressed" support
 const TEXT = /\.(html|js|css|json|md|svg|txt|webmanifest|map|xml)$/i;
 let n = 0, raw = 0, gz = 0, br = 0;

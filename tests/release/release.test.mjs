@@ -130,3 +130,13 @@ test("KCL-R07 corp_cross_origin = the five simulator-frame files, all present", 
     if (!/^https?:/.test(m[1])) assert.ok(manifest.corp_cross_origin.includes(own), `simulator.html loads ${m[1]}: in corp_cross_origin`);
   }
 });
+
+test("KCL-R08 www/version.json: this version and a full commit sha (AUTO-RELEASE: the gate and the smoke read it)", () => {
+  const file = join(www, "version.json");
+  assert.ok(existsSync(file), "www/version.json exists");
+  const v = JSON.parse(readFileSync(file, "utf8"));
+  assert.deepEqual(Object.keys(v).sort(), ["commit", "version"]);
+  assert.equal(v.version, version, "version = the tarball's version");
+  assert.match(v.commit, /^[0-9a-f]{40}$/);
+  if (process.env.KCL_COMMIT) assert.equal(v.commit, process.env.KCL_COMMIT, "commit = the built commit");
+});
