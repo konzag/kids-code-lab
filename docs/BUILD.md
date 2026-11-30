@@ -122,7 +122,18 @@ Contract: APP-REPLY 2026-11-03 §2c (infra deploys from the GitHub release with 
 
 - Assets: `kids-code-lab-<version>.tar.gz` and `kids-code-lab-<version>.tar.gz.sha256` (sha256sum format:
   `<hash>  kids-code-lab-<version>.tar.gz`). `<version>` = the tag without its leading `v`. A tag with `-rc.`
-  is a GitHub **pre-release** (staging); the final tag comes after the owner's «I approve» (prod).
+  is a GitHub **pre-release** (staging); the final tag marks the release for prod.
+- **AUTO-RELEASE** (PROMPT-CC-GOV-APPS-2026-11-30 P5, owner GO 30/11): no person tags.
+  - PRs go to `staging`, and the release train merges `staging` into `main` after the gate.
+  - [`tag.yml`](../.github/workflows/tag.yml) runs on every push to `staging` or `main`. It asks
+    [`tools/next-tag.mjs`](../tools/next-tag.mjs) for the tag (`staging` -> `vX.Y.Z-rc.N`, `main` -> `vX.Y.Z`),
+    creates it and dispatches `build.yml` on it. A tag made with the workflow token starts no workflow by itself.
+  - X.Y.Z = [`VERSION`](../VERSION), or the next patch after the newest release when that is already at or above it.
+    A minor or major step is a `VERSION` change in a PR.
+  - Infra's fetch jobs deploy the newest pre-release to staging and the newest release to the public VM with
+    `deploy-release.sh` (hash check, switch, step back on a failed check).
+- `www/version.json` = `{"version": "<version>", "commit": "<40-hex sha>"}`, served at `/kids-code-lab/version.json`.
+  The gate and the prod smoke read the running release there: the lab has no server of its own.
 - Tarball: one top directory `kids-code-lab-<version>/` holding `www/` (the tree served at `/kids-code-lab/`,
   `.br` and `.gz` next to each text file of 1 KB or more) and `kcl-headers.json` (not served).
 - `kcl-headers.json`, schema 1, written by the build from the shipped tree:
@@ -132,18 +143,19 @@ Contract: APP-REPLY 2026-11-03 §2c (infra deploys from the GitHub release with 
   whole last segment. Every `*.html` under `www/` is in exactly one kind (the build stops otherwise; the slim copy
   no longer ships MakeCode's `docfiles/` templates or `siminstructions.html`, which nothing in the lab uses). The
   lab's own pages run under the editor policy. Infra keeps the three CSP texts of ADR-0006 and fills in the hashes.
-- [`tests/release/release.test.mjs`](../tests/release/release.test.mjs) (KCL-R01..R07, CI after the build): the
+- [`tests/release/release.test.mjs`](../tests/release/release.test.mjs) (KCL-R01..R08, CI after the build): the
   `.sha256` verifies; one top directory with `www/` and `kcl-headers.json` only; precompressed files decode to the
   originals; the manifest has exactly the schema-1 keys and path rules; every html in exactly one kind; the editor
   hashes recomputed independently from the shipped HTML; the five CORP files exist and are exactly what
-  `simulator.html` loads. [`tests/unit/csp.test.mjs`](../tests/unit/csp.test.mjs): the test server's `adr` mode keeps
+  `simulator.html` loads; `www/version.json` names this version and the built commit. [`tests/unit/csp.test.mjs`](../tests/unit/csp.test.mjs): the test server's `adr` mode keeps
   matching the ADR-0006 texts (games-hub d324f13) and the manifest's kinds.
 
 ## CI
 
 [`.github/workflows/build.yml`](../.github/workflows/build.yml): GitHub-hosted `ubuntu-24.04` (public repo: never
 the homelab runner), actions pinned by commit SHA, `permissions: contents: read`, no secrets. `main` is the default
-branch (no staging): CI runs on every PR into `main`, on pushes to `main` and on `v*` tags. No `concurrency` group on
+branch; PRs go to `staging` (AUTO-RELEASE): CI runs on every PR into `staging` or `main`, on pushes to those two and
+on `v*` tags (including the ones `tag.yml` dispatches). No `concurrency` group on
 the workflow or on `build`/`lint` (CI-NO-CONCURRENCY): superseded runs are not cancelled, and the checks' test server
 takes a free port (`PW_PORT` overrides it), so two runs never share one. Only `release` keeps its own group
 (`release-<tag>`, never cancelling), because it writes the GitHub release. [`tests/unit/workflow.test.mjs`](../tests/unit/workflow.test.mjs)

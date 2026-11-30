@@ -1,0 +1,49 @@
+# AUTO-RELEASE (PROMPT-CC-GOV-APPS-2026-11-30 P5, owner GO 30/11 13:03): a push to staging or main gets its tag
+# without a person (tools/next-tag.mjs): staging -> vX.Y.Z-rc.N (pre-release), main -> vX.Y.Z (release). A tag
+# created with the workflow token starts no other workflow, so this job dispatches build.yml on the new tag; build.yml
+# builds, checks and publishes the GitHub release, which the labs' fetch jobs (homelab-scripts) deploy.
+# GitHub-hosted runner only (public repo), actions pinned by SHA, no `${{ }}` inside a run: script.
+# tests/unit/workflow.test.mjs checks these rules.
+name: tag
+
+on:
+  push:
+    branches: [main, staging]
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag
+      actions: write # dispatch build.yml on it
+    # one tagger at a time, never cancelled: two pushes must not pick the same rc number
+    concurrency:
+      group: tag
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # every tag, for the next number
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Tag this commit and dispatch the build on the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          TAG=$(node tools/next-tag.mjs "$BRANCH" "$SHA")
+          if [ -z "$TAG" ]; then echo "this commit already has its tag"; exit 0; fi
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::unexpected tag $TAG"; exit 1 ;; esac
+          gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$SHA" --jq .ref
+          gh workflow run build.yml --ref "$TAG"
+          echo "tagged $SHA as $TAG; build.yml dispatched on it"

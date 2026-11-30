@@ -1,8 +1,8 @@
 // The CI workflow (.github/workflows/build.yml) keeps the house rules (COVERAGE-1511, 2026-11-15):
 // - CI-NO-CONCURRENCY: no `concurrency` on the workflow or on the build/lint jobs, so a run is never left «pending»
 //   behind a cancelled one. Only `release` (it writes GitHub releases) keeps its own group, never cancelling.
-// - main is the default branch and has no staging: CI on every PR into main, push CI only on main and on v* tags
-//   (the release), so a PR commit runs once.
+// - AUTO-RELEASE (P5 2026-11-30): PRs go to staging, the train merges staging into main. CI on every PR into
+//   staging or main, push CI only on those two branches and on v* tags (the release), so a PR commit runs once.
 // - public repo: GitHub-hosted runners only, never the homelab runner (a fork PR could run code there).
 // - no `${{ }}` inside a run: script (values go through env:).
 // No YAML library: a small subset reader, the same as games-template's tests/ci-workflow.spec.ts.
@@ -59,12 +59,12 @@ function parse(i, ind) {
 const doc = parse(0, 0)[0];
 const jobs = doc.jobs ?? {};
 
-test("KCL-U17 triggers: PR into main, push only on main and v* tags, workflow_dispatch", () => {
+test("KCL-U17 triggers: PR into main or staging, push only on main, staging and v* tags, workflow_dispatch", () => {
   assert.deepEqual(Object.keys(doc.on ?? {}).sort(), ["pull_request", "push", "workflow_dispatch"]);
   assert.deepEqual(Object.keys(doc.on.pull_request ?? {}), ["branches"], "no paths/types filter on pull_request");
-  assert.deepEqual(doc.on.pull_request.branches, ["main"]);
+  assert.deepEqual(doc.on.pull_request.branches, ["main", "staging"]);
   assert.deepEqual(Object.keys(doc.on.push ?? {}).sort(), ["branches", "tags"]);
-  assert.deepEqual(doc.on.push.branches, ["main"], "push CI on every branch would run each PR commit twice");
+  assert.deepEqual(doc.on.push.branches, ["main", "staging"], "push CI on every branch would run each PR commit twice");
   assert.deepEqual(doc.on.push.tags, ["v*"], "the release runs on v* tags");
 });
 
