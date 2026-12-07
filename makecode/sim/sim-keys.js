@@ -18,6 +18,7 @@
     if (!action) return;
     // "*": this frame cannot name the parent's origin (the parent is the lab's origin, the frame is opaque);
     // the message holds nothing but the action name.
+    // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- see above: an opaque frame cannot name the parent origin
     window.parent.postMessage({ type: "kcl-shell-key", action: action }, "*");
   }, true);
 })();

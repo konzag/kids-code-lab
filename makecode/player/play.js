@@ -42,6 +42,7 @@
   function postRun() {
     runs += 1;
     // the "run" message of pxsim's SimulatorDriver, reduced to what a single Arcade game needs
+    // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- sandboxed frame, opaque origin ("null"): "*" is the only target; pinned by the window
     frame.contentWindow.postMessage({
       type: "run",
       source: "pxtdriver",
@@ -77,6 +78,7 @@
   var fullBtn = document.getElementById("full");
   var paused = false;
   var muted = false;
+  // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- same opaque-origin frame as postRun(); the target is the window reference
   function post(msg) { if (frame) frame.contentWindow.postMessage(msg, "*"); }
   function enableShell() {
     pauseBtn.disabled = false;

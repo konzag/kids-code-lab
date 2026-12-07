@@ -1,0 +1,80 @@
+# GOV-REPO-02 (2026-12-07): the free vulnerability scans of the fleet's public game repos, all blocking:
+# gitleaks (secrets, whole history), Semgrep SAST and Trivy (npm lockfile + secrets). Same pinned, checksum-verified
+# installs as ariana/napoleon/magic-islands. docs/spike/ is left out of Semgrep: the frozen spike scripts are never
+# built or run (tests/lint.mjs leaves them out too).
+# Public repo: GitHub-hosted runners only (a fork PR could run code on the homelab runner), read-only token, no
+# secrets, no concurrency (CI-NO-CONCURRENCY). tests/unit/security-workflow.test.mjs checks these rules.
+name: Security
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  TRIVY_VERSION: "0.74.0"
+  TRIVY_SHA256: "2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a"
+
+jobs:
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install gitleaks (pinned, checksum-verified)
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$f" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "${GITLEAKS_SHA256}  $f" | sha256sum -c -
+          tar -xzf "$f" gitleaks && sudo install -m 0755 gitleaks /usr/local/bin/gitleaks && rm -f gitleaks "$f"
+      - name: Gate - fail on any finding
+        run: gitleaks detect --source=. --redact --no-banner
+
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install Semgrep (pinned)
+        run: pip install 'semgrep==1.180.0'
+      - name: Gate - fail on findings
+        # missing-integrity: false positive on inline data: URIs (nothing loads from another origin, ADR-0006 CSP).
+        run: semgrep --config auto --error --exclude-rule html.security.audit.missing-integrity.missing-integrity --exclude docs/spike .
+
+  trivy:
+    name: Trivy Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install trivy (pinned, checksum-verified)
+        run: |
+          f="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSLo "$f" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$f"
+          echo "${TRIVY_SHA256}  $f" | sha256sum -c -
+          tar -xzf "$f" trivy && mkdir -p "$RUNNER_TEMP/bin" && install -m 0755 trivy "$RUNNER_TEMP/bin/trivy" && rm -f trivy "$f"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/trivy" --version
+      - name: Report - MEDIUM and above (never fails)
+        run: trivy fs . --severity MEDIUM,HIGH,CRITICAL --exit-code 0
+      - name: Gate - fail on HIGH/CRITICAL with a fix available
+        run: trivy fs . --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
