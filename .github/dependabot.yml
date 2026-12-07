@@ -1,0 +1,46 @@
+# Dependabot (GOV-REPO-02): every ecosystem of the repo - npm at the root (Playwright/axe test tools) and GitHub
+# Actions. docs/spike/scripts/ is not watched on purpose: the frozen spike scripts are never built or run.
+# PRs target `staging`; 7-day cooldown as in the whole fleet. Minor/patch updates grouped; majors stay single PRs.
+# The pinned pxt-arcade of the build (makecode/build.sh) is not an npm dependency of this repo: bump it by hand.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "staging"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps"
+    groups:
+      npm-deps:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "staging"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "ci"
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
