@@ -6,7 +6,7 @@
   "scripts": {
     "build": "bash makecode/build.sh",
     "lint": "node tests/lint.mjs",
-    "test:unit": "node --test tests/unit/core.test.mjs tests/unit/csp.test.mjs tests/unit/free-port.test.mjs tests/unit/workflow.test.mjs tests/unit/next-tag.test.mjs tests/unit/tag-workflow.test.mjs",
+    "test:unit": "node --test tests/unit/core.test.mjs tests/unit/csp.test.mjs tests/unit/free-port.test.mjs tests/unit/workflow.test.mjs tests/unit/next-tag.test.mjs tests/unit/tag-workflow.test.mjs tests/unit/security-workflow.test.mjs tests/unit/dependabot.test.mjs",
     "test": "playwright test"
   },
   "devDependencies": {
