@@ -176,3 +176,34 @@ jobs:
               --notes "Offline MakeCode Arcade build for the kids' code lab (L1-27). Assets per the release contract: www/ + kcl-headers.json in one top directory, sha256sum file. See docs/BUILD.md."
           fi
           gh release view "$TAG" --json isPrerelease,assets --jq '{isPrerelease, assets: [.assets[].name]}'
+
+
+  # Commit-signature check (push only, like the rest of this workflow: no pull_request trigger, CI-NO-CONCURRENCY).
+  # Every commit of the pushed range must be `verified` by GitHub (GPG/SSH signature of a known key). A new branch
+  # (before = all zeros) is compared against staging. No checkout, no third-party action.
+  verify-signed:
+    name: verify-signed
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Every pushed commit is signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          base="$BEFORE"
+          if [[ "$base" =~ ^0+$ ]]; then base="staging"; fi
+          rows=$(gh api "repos/$REPO/compare/$base...$AFTER" --jq '.commits[]|[.sha,.commit.verification.verified]|@tsv')
+          echo "$rows"
+          bad=$(printf '%s\n' "$rows" | awk -F'\t' '$2 != "true" && NF {print $1}')
+          if [ -n "$bad" ]; then
+            echo "::error::unsigned commit(s) in the pushed range:"
+            echo "$bad"
+            exit 1
+          fi
