@@ -40,7 +40,8 @@ test("security.yml: the three gates are blocking and their tools pinned", () => 
   assert.match(src, /GITLEAKS_SHA256: "[0-9a-f]{64}"/);
   assert.match(src, /gitleaks detect --source=\. --redact --no-banner/);
   assert.match(src, /pip install 'semgrep==\d+\.\d+\.\d+'/);
-  assert.match(src, /semgrep --config auto --error .*--exclude docs\/spike/);
+  assert.match(src, /rules\.py verify /);
+  assert.match(src, /semgrep --config "\$RULES" --metrics=off --error --exclude-rule "\$SKIP" --exclude docs\/spike \./);
   assert.match(src, /TRIVY_SHA256: "[0-9a-f]{64}"/);
   assert.match(src, /trivy fs \. --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1/);
   assert.equal((src.match(/sha256sum -c -/g) || []).length, 2);
