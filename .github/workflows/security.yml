@@ -54,9 +54,15 @@ jobs:
           python-version: "3.11"
       - name: Install Semgrep (pinned)
         run: pip install 'semgrep==1.180.0'
+      - name: Fetch Semgrep rules (sha256-verified against .semgrep/rules.lock)
+        run: python3 .semgrep/rules.py verify "$RUNNER_TEMP/semgrep-rules"
       - name: Gate - fail on findings
         # missing-integrity: false positive on inline data: URIs (nothing loads from another origin, ADR-0006 CSP).
-        run: semgrep --config auto --error --exclude-rule html.security.audit.missing-integrity.missing-integrity --exclude docs/spike .
+        run: |
+          RULES="$RUNNER_TEMP/semgrep-rules"
+          # rule ids carry the config path as a dotted prefix, so the same exclusion needs the prefixed id
+          SKIP="$(echo "${RULES#/}" | tr / .).html.security.audit.missing-integrity.missing-integrity"
+          semgrep --config "$RULES" --metrics=off --error --exclude-rule "$SKIP" --exclude docs/spike .
 
   trivy:
     name: Trivy Scan

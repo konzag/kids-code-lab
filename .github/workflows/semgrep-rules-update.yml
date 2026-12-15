@@ -1,0 +1,42 @@
+name: Semgrep rules update
+
+# Recomputes the sha256 of the pinned Semgrep rule packs (.semgrep/rules.lock). If a pack changed upstream it opens a PR
+# to staging that changes ONLY the lock file; review the findings of that PR's Security run (workflow_dispatch on the
+# branch) before merging. PRs created with GITHUB_TOKEN do not start other workflows.
+on:
+  schedule:
+    - cron: "43 4 * * 1"   # weekly, Monday 04:43 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Update Semgrep rules lock
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: staging
+      - name: Recompute rule pack checksums
+        run: python3 .semgrep/rules.py update "$RUNNER_TEMP/semgrep-rules"
+      - name: Open PR if the lock changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- .semgrep/rules.lock; then
+            echo "Semgrep rules unchanged."
+            exit 0
+          fi
+          branch="ci/semgrep-rules-$(date -u +%Y%m%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add .semgrep/rules.lock
+          git commit -m "ci(semgrep): update pinned rules lock"
+          git push origin "$branch"
+          gh pr create --draft --base staging --head "$branch" \
+            --title "ci(semgrep): update pinned rules lock" \
+            --body "Upstream Semgrep rule packs changed (see .semgrep/rules.lock diff). Run the Security workflow on this branch (workflow_dispatch) and review any new findings before merging."

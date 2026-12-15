@@ -1,0 +1,3 @@
+# Semgrep rule packs pinned by sha256 (rules are downloaded in CI, never stored in the repo: Semgrep Rules License).
+# Format: <pack> <sha256> <date>. Mismatch fails the Semgrep job; refresh via the semgrep-rules-update workflow.
+p/default 3be23ae776ff19410f26d1da6e3d6b765014238f45897f1e784f5886609738b6 2026-12-15
