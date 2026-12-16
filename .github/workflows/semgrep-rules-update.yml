@@ -20,8 +20,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: staging
+          persist-credentials: false
       - name: Recompute rule pack checksums
-        run: python3 .semgrep/rules.py update "$RUNNER_TEMP/semgrep-rules"
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sgvenv"
+          "$RUNNER_TEMP/sgvenv/bin/pip" install --quiet --require-hashes --no-deps -r .semgrep/requirements-update.txt
+          "$RUNNER_TEMP/sgvenv/bin/python" .semgrep/rules.py selftest
+          "$RUNNER_TEMP/sgvenv/bin/python" .semgrep/rules.py update "$RUNNER_TEMP/semgrep-rules"
       - name: Open PR if the lock changed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,6 +41,7 @@ jobs:
           git checkout -b "$branch"
           git add .semgrep/rules.lock
           git commit -m "ci(semgrep): update pinned rules lock"
+          gh auth setup-git  # token only here, not in the checkout or the pip step
           git push origin "$branch"
           gh pr create --draft --base staging --head "$branch" \
             --title "ci(semgrep): update pinned rules lock" \
