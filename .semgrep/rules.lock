@@ -1,0 +1,3 @@
+# Semgrep rule packs pinned by the sha256 of their canonical rules (rules.py checksum; rules are downloaded in CI, never stored in the repo: Semgrep Rules License).
+# Format: <pack> <sha256> <date>. Mismatch fails the Semgrep job; refresh via the semgrep-rules-update workflow.
+p/default 1106fd1b78827ec006ff3098ea03df6d602420d9927496fa55567ebbc1af09af 2026-12-16
