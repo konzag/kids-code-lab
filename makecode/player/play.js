@@ -123,7 +123,10 @@
     if (action) SHELL_KEYS[action]();
   });
 
-  fetch(GAME_URL(id), { credentials: "omit", cache: "no-cache", headers: { Accept: "application/json" } })
+  // same-origin, not omit (HUB-83, 23/12): this page and the hub API share one origin, and on staging the API sits
+  // behind Authelia, which answers 401 to a request without its cookie. The game itself runs in the sandboxed frame
+  // (allow-scripts, no allow-same-origin): it never sees the cookie or the response, only the postMessage below.
+  fetch(GAME_URL(id), { credentials: "same-origin", cache: "no-cache", headers: { Accept: "application/json" } })
     .then(function (resp) {
       if (!resp.ok) throw new Error("http " + resp.status);
       return resp.json();
