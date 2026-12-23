@@ -57,12 +57,20 @@ for (const vp of [{ name: "desktop", width: 1280, height: 800 }, { name: "tablet
     const body = JSON.stringify(built);
     const loaded = [];
     page.on("response", async (r) => loaded.push({ path: new URL(r.url()).pathname, bytes: (await r.body().catch(() => Buffer.alloc(0))).length }));
-    // the hub API of a published game (games-hub ADR-0006), answered by the test
-    await page.route("**/api/lab/games/1/binary", (route) => route.fulfill({ contentType: "application/json", body }));
+    // the hub API of a published game (games-hub ADR-0006), answered by the test. Like Authelia on staging (HUB-83,
+    // 23/12) it answers 401 to a request without the session cookie: the player must send it (credentials same-origin)
+    await context.addCookies([{ name: "acc_fake_session", value: "x", domain: "127.0.0.1", path: "/" }]);
+    let cookieSeen = null;
+    await page.route("**/api/lab/games/1/binary", async (route) => {
+      cookieSeen = (await route.request().allHeaders()).cookie ?? "";
+      if (!/acc_fake_session=x/.test(cookieSeen)) return route.fulfill({ status: 401, body: "" });
+      return route.fulfill({ contentType: "application/json", body });
+    });
     await page.goto("/kids-code-lab/play/?id=1");
 
     // background red at a corner, yellow sprite in the middle
     await expect.poll(() => screenPixel(page, 0.02, 0.02), { timeout: 60_000 }).toBe(RED);
+    expect(cookieSeen, "the game request carried the session cookie").toMatch(/acc_fake_session=x/);
     const centre = await screenPixel(page, 0.5, 0.5);
     expect(centre).not.toBe(RED);
 
