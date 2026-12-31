@@ -2,11 +2,16 @@
 """Download the Semgrep rule packs pinned in .semgrep/rules.lock (not kept in the repo).
 
   rules.py verify <outdir>   download the packs to <outdir>; exit 1 on checksum mismatch
-  rules.py update <outdir>   download the packs, rewrite rules.lock (checksum + date)
+  rules.py update <outdir>   download the packs, rewrite rules.lock (checksum + date) and rules.ids
   rules.py selftest          check that the JSON and the YAML form of a pack give the same checksum
 
 rules.lock line format: <pack> <sha256> <date>
 (pack = registry path such as p/default; '#' starts a comment).
+
+rules.ids (SEMGREP-RULE-IDS, Chat 1 2026-12-29): one line per rule of every pinned pack, `<pack> <id> <severity>`,
+sorted. Only ids and severities, never rule text (the Semgrep Rules License forbids storing the rules). `update`
+writes it next to the lock, so a pack change shows in the update PR as added / removed / re-graded rules instead of
+one opaque checksum; `verify` refuses a rules.ids that does not match the pinned packs.
 
 The checksum is taken over the RULES, not over the downloaded bytes: semgrep.dev serves the same pack
 sometimes as JSON and sometimes as YAML (whichever form the CloudFront edge cached first; the cache ignores
@@ -26,6 +31,8 @@ import time
 from pathlib import Path
 
 LOCK = Path(__file__).with_name("rules.lock")
+IDS = Path(__file__).with_name("rules.ids")
+IDS_HEADER = "# <pack> <rule id> <severity>, written by rules.py update; ids only, no rule text (Semgrep Rules License)"
 DUPLICATE = "rule pack has a duplicate key; refusing it (parsers could disagree on which one wins)"
 
 
@@ -110,6 +117,17 @@ def checksum(data: bytes) -> str:
     return hashlib.sha256(canonical(data)).hexdigest()
 
 
+def id_lines(pack: str, canon: bytes) -> list[str]:
+    """`<pack> <id> <severity>` per rule of a canonical pack, sorted; ids and severities only."""
+    out = []
+    for rule in json.loads(canon)["rules"]:
+        rid, sev = str(rule.get("id", "")), str(rule.get("severity", "")) or "-"
+        if not rid or any(ch.isspace() for ch in rid + sev):
+            raise SystemExit(f"rule pack {pack} has a rule id or severity that is empty or has whitespace")
+        out.append(f"{pack} {rid} {sev}")
+    return sorted(out)
+
+
 def selftest() -> int:
     as_json = (
         b'{"rules":[{"id":"b.rule","languages":["python"],"pattern":"foo(...)","severity":"ERROR",'
@@ -134,9 +152,14 @@ def selftest() -> int:
             continue
         print("::error::rules.py selftest failed: a duplicate key was accepted")
         return 1
+    ids = id_lines("p/x", canonical(as_yaml))
+    if ids != ["p/x a.rule INFO", "p/x b.rule ERROR"] or id_lines("p/x", canonical(as_json)) != ids:
+        print(f"::error::rules.py selftest failed: rule id list {ids}")
+        return 1
     print(
         f"selftest ok: JSON and YAML form give {one[:12]}, "
-        f"a changed rule gives {three[:12]}, duplicate keys refused"
+        f"a changed rule gives {three[:12]}, duplicate keys refused, "
+        "rule id list sorted with severities"
     )
     return 0
 
@@ -153,6 +176,7 @@ def main() -> int:
     lines = LOCK.read_text(encoding="utf-8").splitlines()
     bad = 0
     result = []
+    ids: list[str] = []
     for line in lines:
         parts = line.split()
         if not parts or parts[0].startswith("#"):
@@ -163,6 +187,7 @@ def main() -> int:
         # Semgrep reads the canonical JSON that was hashed (JSON is valid YAML), not the downloaded bytes.
         (out / (pack.replace("/", "-") + ".yml")).write_bytes(canon)
         got = hashlib.sha256(canon).hexdigest()
+        ids.extend(id_lines(pack, canon))
         if mode == "update":
             if got != want:
                 print(f"changed: {pack} {want[:12]} -> {got[:12]}")
@@ -177,8 +202,14 @@ def main() -> int:
             bad = 1
         else:
             print(f"ok: {pack} {got}")
+    ids_text = "\n".join([IDS_HEADER, *ids]) + "\n"
     if mode == "update":
         LOCK.write_bytes(("\n".join(result) + "\n").encode("utf-8"))
+        IDS.write_bytes(ids_text.encode("utf-8"))
+    elif not bad and (not IDS.exists() or IDS.read_text(encoding="utf-8") != ids_text):
+        # Same checksum = same rules, so this only fails when rules.ids was edited by hand or left out of an update.
+        print("::error::.semgrep/rules.ids does not match the pinned packs. Run the rules-update workflow.")
+        bad = 1
     return bad
 
 

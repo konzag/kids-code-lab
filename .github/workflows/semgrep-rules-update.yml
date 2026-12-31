@@ -31,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- .semgrep/rules.lock; then
+          if git diff --quiet -- .semgrep/rules.lock .semgrep/rules.ids && [ -z "$(git status --porcelain -- .semgrep/rules.ids)" ]; then
             echo "Semgrep rules unchanged."
             exit 0
           fi
@@ -39,10 +39,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add .semgrep/rules.lock
+          git add .semgrep/rules.lock .semgrep/rules.ids
           git commit -m "ci(semgrep): update pinned rules lock"
           gh auth setup-git  # token only here, not in the checkout or the pip step
           git push origin "$branch"
           gh pr create --draft --base staging --head "$branch" \
             --title "ci(semgrep): update pinned rules lock" \
-            --body "Upstream Semgrep rule packs changed (see .semgrep/rules.lock diff). Run the Security workflow on this branch (workflow_dispatch) and review any new findings before merging."
+            --body "Upstream Semgrep rule packs changed (see the .semgrep/rules.lock diff, and .semgrep/rules.ids for the added, removed or re-graded rule ids). Run the Security workflow on this branch (workflow_dispatch) and review any new findings before merging."
